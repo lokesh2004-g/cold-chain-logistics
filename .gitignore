@@ -1,0 +1,22 @@
+# Secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Virtual environments
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local files only
+setup_passwords.py
+test.py
+test_llm.py
+test_rag.py
+
+# Editor
+.vscode/

@@ -1,0 +1,29 @@
+python - <<'PY'
+from importlib.metadata import version
+from pathlib import Path
+
+packages = [
+    "streamlit",
+    "pandas",
+    "requests",
+    "sqlglot",
+    "SQLAlchemy",
+    "psycopg2-binary",
+    "python-dotenv",
+    "pinecone",
+    "langchain-core",
+    "langchain-groq",
+    "langgraph",
+    "groq"
+]
+
+requirements = "\n".join(
+    f"{pkg}=={version(pkg)}"
+    for pkg in packages
+)
+
+Path("requirements.txt").write_text(requirements + "\n")
+
+print(requirements)
+print("\nRequirements updated successfully!")
+PY
