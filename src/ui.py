@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import AIMessageChunk, HumanMessage, ToolMessage
 from sqlalchemy import URL, create_engine, text
 
 st.set_page_config(
@@ -36,31 +36,51 @@ st.markdown("""
         padding-bottom: 1rem;
     }
     [data-testid="stSidebar"] {
-        border-right: 1px solid rgba(127,157,187,.20);
+        border-right: 1px solid rgba(255,255,255,.10);
     }
     [data-testid="stSidebar"] h1 {font-size: 1.42rem;}
     h1, h2, h3 {letter-spacing: -.035em;}
     .hero {
-        background: linear-gradient(118deg, #132B50 0%, #132F43 65%, #164756 100%);
-        border: 1px solid #305369;
+        background: linear-gradient(118deg, #111114 0%, #231419 65%, #48161E 100%);
+        border: 1px solid #662932;
+        border-left: 4px solid #F04450;
         border-radius: 12px;
         padding: 12px 18px;
         margin: 0;
-        color: #F5FAFF;
+        color: #F9F7F8;
     }
     .hero h1 {
         font-size: clamp(1.35rem, 2.2vw, 1.85rem);
         letter-spacing: -.045em; margin: 0 0 .2rem; line-height: 1.15;
-        color: #F5FAFF;
+        color: #F9F7F8;
     }
-    .hero p {margin:0; color:#C0D7E8;font-size:.95rem;line-height:1.45;}
+    .hero p {margin:0; color:#D4C7CA;font-size:.95rem;line-height:1.45;}
     .brand {font-size:1.15rem;font-weight:720;letter-spacing:-.03em;}
     .brandmark {
         display:inline-flex; width:32px;height:32px;align-items:center;
         justify-content:center; border-radius:9px; margin-right:8px;
-        background:#164B61;color:#7DE7F2;font-weight:800;
+        background:#3E141B;color:#FF6873;font-weight:800;
     }
     [data-testid="stMetric"] {padding: 0;}
+    [data-testid="stMetricValue"] {color: #F7F4F5;}
+    [data-testid="stChatMessageAvatarAssistant"] {
+        background-color: #A92130;
+        color: #FFF;
+    }
+    [data-testid="stChatMessageAvatarUser"] {
+        background-color: #343438;
+        color: #F3F3F5;
+    }
+    [data-testid="stChatMessage"] {
+        background-color: #121215;
+    }
+    [data-testid="stChatInput"] textarea {
+        caret-color: #FF6873;
+    }
+    [data-testid="stSidebar"] [data-testid="stButton"] button:hover {
+        border-color: #F04450;
+        color: #FF6873;
+    }
     [data-testid="stMetricLabel"] {font-size: .84rem;}
     [data-testid="stMetricValue"] {font-size: 1.65rem;}
     [data-testid="stSidebar"] hr {margin: 1rem 0;}
@@ -74,7 +94,7 @@ st.markdown("""
     }
     [data-testid="stMetricValue"] {font-weight:650;letter-spacing:-.035em;}
     [data-testid="stChatMessage"] {
-        border: 1px solid rgba(127,157,187,.14);
+        border: 1px solid rgba(255,255,255,.09);
         border-radius: 14px;
         margin: .45rem 0;
     }
@@ -208,6 +228,37 @@ def collect_evidence(msg):
             st.session_state.latest_sop = str(msg.content)
 
 
+def message_text(message):
+    """Read answer text only, not structured reasoning or tool arguments."""
+    content = message.content
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            block if isinstance(block, str) else block.get("text", "")
+            for block in content
+            if isinstance(block, str)
+            or (isinstance(block, dict) and block.get("type") in ("text", "output_text")
+                and isinstance(block.get("text"), str))
+        )
+    return ""
+
+
+def visible_answer(text):
+    """Exclude explicit thinking blocks, including incomplete streamed tags."""
+    import re
+
+    text = re.sub(r"<think>.*?(?:</think>|$)", "", text, flags=re.S | re.I)
+    # A start/end tag can be split across token chunks. Never render a prefix.
+    lower = text.lower()
+    for tag in ("<think>", "</think>"):
+        for length in range(len(tag) - 1, 0, -1):
+            if lower.endswith(tag[:length]):
+                text = text[:-length]
+                break
+    return text
+
+
 def queue_prompt(prompt):
     st.session_state.pending_prompt = prompt
 
@@ -273,7 +324,7 @@ def render_examples():
             st.button(
                 f"Run {label.lower()}", key=f"example_run_{i}",
                 on_click=queue_prompt, args=(prompt,),
-                use_container_width=True,
+                width="stretch",
             )
 
 
@@ -292,7 +343,7 @@ def render_evidence():
             if lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
                 coords.append({"latitude": lat, "longitude": lon})
         if coords:
-            st.map(pd.DataFrame(coords), latitude="latitude", longitude="longitude", height=260)
+            st.map(pd.DataFrame(coords), latitude="latitude", longitude="longitude", color="#F04450", height=260)
             st.caption(f"{len(coords)} historical record locations • Not a live fleet tracker")
         else:
             st.info("Query shipment records to visualize their recorded locations.")
@@ -320,12 +371,12 @@ def render_evidence():
             chart_data = frame[["Record", "Cargo °C"]].dropna()
             if not chart_data.empty:
                 st.markdown("**Recorded cargo temperature (°C)**")
-                st.bar_chart(chart_data, x="Record", y="Cargo °C", height=180)
+                st.bar_chart(chart_data, x="Record", y="Cargo °C", color="#F04450", height=180)
             st.dataframe(
                 frame,
                 height=220,
                 hide_index=True,
-                use_container_width=True,
+                width="stretch",
                 column_config={
                     "Latitude": st.column_config.NumberColumn(format="%.4f"),
                     "Longitude": st.column_config.NumberColumn(format="%.4f"),
@@ -359,14 +410,10 @@ with st.sidebar:
         label_visibility="collapsed",
     )
     st.divider()
-    st.markdown("**Session settings**")
-    st.caption(f"Model · {os.getenv('GROQ_MODEL', 'Groq')}")
-    st.caption(f"Session · {st.session_state.thread_id[:8]}")
-    st.caption("Free-tier mode: requests may wait.")
-    if st.button("New conversation", use_container_width=True):
+    if st.button("New conversation", width="stretch"):
         reset_workspace()
         st.rerun()
-    if app_password and st.button("Lock console", use_container_width=True):
+    if app_password and st.button("Lock console", width="stretch"):
         reset_workspace()
         st.session_state.pop("app_authenticated", None)
         st.session_state.pop("audit_authenticated", None)
@@ -441,18 +488,53 @@ if mode == "Dispatch console":
             config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 10}
 
             with st.chat_message("assistant"):
-                with st.status("Investigating…", expanded=True) as status:
+                status = st.status("Investigating…", expanded=False)
+                response_slot = st.empty()
+                streamed_text = ""
+                tool_turn = False
+                with status:
                     try:
-                        for event in fde_agent.stream(
+                        for event_type, event in fde_agent.stream(
                             {"messages": [HumanMessage(content=question)]},
                             config=config,
-                            stream_mode="updates",
+                            stream_mode=["messages", "updates"],
                         ):
+                            if event_type == "messages":
+                                chunk, metadata = event
+                                if (
+                                    metadata.get("langgraph_node") != "reasoner"
+                                    or not isinstance(chunk, AIMessageChunk)
+                                ):
+                                    continue
+                                if chunk.tool_call_chunks or chunk.tool_calls:
+                                    # Tools may follow preliminary prose. Discard
+                                    # that draft rather than saving it as an answer.
+                                    tool_turn = True
+                                    streamed_text = ""
+                                    response_slot.empty()
+                                    continue
+                                if not tool_turn:
+                                    delta = message_text(chunk)
+                                    if delta:
+                                        streamed_text += delta
+                                        visible = visible_answer(streamed_text)
+                                        if visible.strip():
+                                            status.update(label="Preparing response…", expanded=False)
+                                            response_slot.markdown(visible + " ▍")
+                                continue
+                            if event_type != "updates":
+                                continue
                             for node_name, node_state in event.items():
+                                if not isinstance(node_state, dict):
+                                    continue
                                 for msg in node_state.get("messages", []):
                                     if node_name == "reasoner":
                                         calls = getattr(msg, "tool_calls", [])
                                         if calls:
+                                            streamed_text = ""
+                                            tool_turn = False
+                                            response_slot.empty()
+                                            status.update(label="Retrieving evidence…", expanded=False)
                                             for call in calls:
                                                 st.session_state.tool_count += 1
                                                 if call["name"] == "query_telemetry_db":
@@ -465,13 +547,16 @@ if mode == "Dispatch console":
                                                 st.write(f"Running {call['name']}…")
                                                 ok = log_event(thread_id, node_name, call["name"], content)
                                                 audit_ok = audit_ok and ok
-                                        elif msg.content:
-                                            final_response = (
-                                                msg.content if isinstance(msg.content, str)
-                                                else str(msg.content)
-                                            )
-                                            ok = log_event(thread_id, "reasoner_final", "LLM synthesis", final_response)
-                                            audit_ok = audit_ok and ok
+                                        else:
+                                            # The completed graph message is canonical:
+                                            # reconcile streamed text and log only once.
+                                            final_response = visible_answer(message_text(msg)).strip()
+                                            streamed_text = ""
+                                            tool_turn = False
+                                            if final_response:
+                                                response_slot.markdown(final_response)
+                                                ok = log_event(thread_id, "reasoner_final", "LLM synthesis", final_response)
+                                                audit_ok = audit_ok and ok
                                     elif node_name == "tools" and isinstance(msg, ToolMessage):
                                         collect_evidence(msg)
                                         content = str(msg.content)
@@ -484,13 +569,13 @@ if mode == "Dispatch console":
                         print(f"Agent request failed: {type(exc).__name__}")
                         final_response = (
                             "The request could not be completed. Try a simpler question "
-                            "or wait for the free-tier limit to reset."
+                            "or try again in a moment."
                         )
                         st.session_state.thread_id = str(uuid.uuid4())
                         status.update(label="Investigation interrupted", state="error")
                 if not final_response:
                     final_response = "No final response was generated. Please try again."
-                st.markdown(final_response)
+                response_slot.markdown(final_response)
                 show_traces(traces)
                 if not audit_ok:
                     st.warning("Some audit entries could not be saved.")
@@ -567,7 +652,7 @@ else:
                 filtered["content"].fillna("").str.contains(keyword, case=False, regex=False)
             ]
         st.caption(f"{len(filtered)} of {len(df)} recent audit entries (latest 200 maximum)")
-        st.dataframe(filtered, hide_index=True, use_container_width=True)
+        st.dataframe(filtered, hide_index=True, width="stretch")
     except Exception as exc:
         print(f"Audit view failed: {type(exc).__name__}")
         st.error("Audit logs could not be retrieved. Check the reader role configuration.")

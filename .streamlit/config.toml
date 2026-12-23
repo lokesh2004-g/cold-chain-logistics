@@ -1,14 +1,14 @@
 [theme]
 base = "dark"
-primaryColor = "#53D9E6"
-backgroundColor = "#0A1424"
-secondaryBackgroundColor = "#142338"
-textColor = "#EAF2FA"
+primaryColor = "#F04450"
+backgroundColor = "#0B0B0D"
+secondaryBackgroundColor = "#18181C"
+textColor = "#F3F3F5"
 font = "sans serif"
 
 [theme.sidebar]
-backgroundColor = "#101D30"
-secondaryBackgroundColor = "#1A2B43"
+backgroundColor = "#101013"
+secondaryBackgroundColor = "#202024"
 
 [server]
 fileWatcherType = "none"
